@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Android blocks cleartext HTTP by default from API 28 onward, and the debug
+  manifest's `usesCleartextTraffic` flag does not apply to release builds. The
+  backend is served over plain HTTP on the developer's machine, which the
+  emulator reaches through its host-loopback alias 10.0.2.2, so a release APK
+  would otherwise fail every API call.
+
+  Cleartext is allowed for those development hosts only. Any real domain still
+  goes through the platform default, so HTTPS stays enforced for actual traffic.
+-->
+<network-security-config>
+    <domain-config cleartextTrafficPermitted="true">
+        <!-- Physical devices sideloading this build reach the backend over
+             Wi-Fi at the developer machine's LAN address. Update this entry
+             if that address changes. -->
+        <domain includeSubdomains="false">192.168.1.106</domain>
+        <domain includeSubdomains="false">10.0.2.2</domain>
+        <domain includeSubdomains="false">localhost</domain>
+        <domain includeSubdomains="false">127.0.0.1</domain>
+    </domain-config>
+</network-security-config>
