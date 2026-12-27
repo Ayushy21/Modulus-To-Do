@@ -37,7 +37,7 @@ anything the client sends.
 
 - Register with name, email and password
 - Log in with registered credentials
-- Passwords hashed with bcrypt — never stored or transmitted in plain text
+- Passwords hashed with bcrypt before database storage; use HTTPS outside local development
 - JWT bearer tokens with a configurable expiry
 - Session restored automatically on app launch, validated against `GET /auth/me`
 - Global 401 handling: an expired or revoked token clears the session and returns the user to login
@@ -185,7 +185,7 @@ docker run -d --name todo-mongo -p 27017:27017 mongo:7
 
 ```bash
 cd backend
-npm install
+npm ci
 cp .env.example .env      # Windows: copy .env.example .env
 npm run start:dev
 ```
@@ -218,7 +218,7 @@ With the backend running and an emulator started:
 
 ```bash
 cd mobile
-npm install
+npm ci
 npm start            # Metro bundler, leave this running
 ```
 
@@ -240,23 +240,31 @@ npm test
 ### The emulator and `localhost`
 
 Inside the Android emulator, `localhost` refers to the *emulator*, not your machine. The emulator
-exposes the host loopback interface as **`10.0.2.2`**, which is why the app defaults to:
+exposes the host loopback interface as **`10.0.2.2`**, which is the Android fallback when
+`API_BASE_URL_OVERRIDE` is `null`:
 
 ```text
 http://10.0.2.2:3000/api
 ```
 
-This lives in exactly one place — [`mobile/src/constants/config.ts`](mobile/src/constants/config.ts).
-To point the app somewhere else (a physical device on your LAN, a staging server), set the override
-at the top of that file:
+The checked-in [`mobile/src/constants/config.ts`](mobile/src/constants/config.ts) currently has a
+LAN address override. A fresh checkout on another machine must change this before starting Metro:
 
 ```ts
-const API_BASE_URL_OVERRIDE: string | null = 'http://192.168.1.20:3000/api';
+// Android emulator: use the built-in host alias (10.0.2.2).
+const API_BASE_URL_OVERRIDE: string | null = null;
 ```
 
-For a **physical device**, use your machine's LAN IP and make sure the device is on the same network.
-Note that Android blocks plain HTTP in release builds; the debug manifest already permits it for
-development.
+For a **physical device**, replace `null` with the development computer's LAN URL (for example,
+`'http://192.168.1.20:3000/api'`), connect both devices to the same trusted Wi-Fi network, and
+ensure the host firewall permits port 3000 for that network. Check `/api/health` from the device
+browser before debugging the app itself.
+
+The debug manifest permits development HTTP. For a locally sideloaded release APK, the main
+[network security configuration](mobile/android/app/src/main/res/xml/network_security_config.xml)
+allows cleartext only for listed development hosts. If the LAN address changes, update the
+matching development entry there as well. Use an HTTPS API URL for real deployments; do not
+expand the cleartext allowlist to production hosts.
 
 ---
 
@@ -573,7 +581,13 @@ secret is under 16 characters. This is intentional — the server refuses to sta
 
 - Passwords are bcrypt-hashed (10 rounds) and the hash is `select: false` on the schema, so it is
   never returned by an ordinary query; the schema's `toJSON` strips it as a second line of defence.
-- No password is ever stored on the device — only the signed JWT and a small cached profile.
+- The app persists a signed bearer JWT and a small cached profile in AsyncStorage; it does not
+  persist the password. AsyncStorage is not encrypted credential storage. Before production use,
+  migrate tokens to platform-backed secure storage (Android Keystore / iOS Keychain).
+- Local login and registration send credentials in JSON over the configured HTTP connection.
+  Use only disposable demo accounts on a trusted development network. For any real accounts,
+  terminate TLS at the deployed API, configure an HTTPS client URL, and remove development-only
+  cleartext exceptions from production builds.
 - Secrets come from the environment and are validated at boot; `.env` is git-ignored and only
   `.env.example` is committed.
 - `ValidationPipe` runs with `whitelist`, `forbidNonWhitelisted` and `transform`, so a request that
